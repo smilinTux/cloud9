@@ -130,8 +130,34 @@ def _seal_config(backend, scheme, key, cert, password):
     return cfg or None
 
 
+def _latest_feb(directory: str | None = None) -> str | None:
+    """Return the newest ``*.feb`` file by modification time, or None.
+
+    Args:
+        directory: Directory to search. Defaults to the sovereign per-agent path.
+
+    Returns:
+        str | None: Path of the newest FEB file, or None when there is none.
+    """
+    from pathlib import Path
+
+    root = Path(directory or paths.default_feb_directory()).expanduser()
+    if not root.is_dir():
+        return None
+    febs = [f for f in root.glob("*.feb") if f.is_file()]
+    if not febs:
+        return None
+    return str(max(febs, key=lambda f: f.stat().st_mtime))
+
+
 @main.command()
-@click.argument("filepath", type=click.Path(exists=True))
+@click.argument("filepath", required=False, type=click.Path(exists=True))
+@click.option(
+    "--latest",
+    is_flag=True,
+    help="Validate the newest FEB in the agent's FEB directory instead of FILEPATH.",
+)
+@click.option("--directory", "-d", default=None, help="FEB directory for --latest.")
 @click.option("--strict", is_flag=True, help="Use strict validation.")
 @click.option("--backend", default=None, help="Seal backend (classical | sk_pgp).")
 @click.option(
@@ -145,7 +171,9 @@ def _seal_config(backend, scheme, key, cert, password):
     "--password", default=None, help="Key passphrase (prefer gpg-agent in prod)."
 )
 def validate(
-    filepath: str,
+    filepath: str | None,
+    latest: bool,
+    directory: str | None,
     strict: bool,
     backend: str,
     scheme: str,
@@ -159,7 +187,19 @@ def validate(
     a PQC SEAL section is added to the report (tri-state, additive). With no
     sidecar the report is unchanged.
     """
-    from .validator import get_validation_report
+    from .validator import get_validation_report, validate_feb
+
+    if latest and filepath:
+        raise click.UsageError("Give FILEPATH or --latest, not both.")
+    if latest:
+        filepath = _latest_feb(directory)
+        if not filepath:
+            raise click.ClickException(
+                f"No FEB files found in {directory or paths.default_feb_directory()}"
+            )
+        click.echo(f"Latest FEB: {filepath}")
+    elif not filepath:
+        raise click.UsageError("Missing FILEPATH (or pass --latest).")
 
     data = json.loads(open(filepath, encoding="utf-8").read())
     cfg = _seal_config(backend, scheme, key, cert, password)
@@ -167,6 +207,9 @@ def validate(
         data, strict=strict, feb_path=filepath, seal_config=cfg
     )
     click.echo(report)
+    if latest and not validate_feb(data, strict=strict)["is_valid"]:
+        # A scheduled health check needs a failing exit code to alert on.
+        raise SystemExit(1)
 
 
 @main.command()
