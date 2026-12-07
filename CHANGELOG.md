@@ -13,6 +13,19 @@ a bare 400.
 
 ## [Unreleased]
 
+### Fixed
+
+- `cloud9 validate --latest` now exists. `integration.ensure_schedule()` has always
+  registered the skscheduler job `cloud9_rehydration_check` with that command, but the
+  option was never implemented, so the job failed on every run. `--latest` validates the
+  newest `*.feb` (by mtime) in the agent's FEB directory (`-d/--directory` overrides),
+  exits 1 when that FEB is invalid so the scheduler alerts, and refuses `FILEPATH` together
+  with `--latest`.
+- `validate` and `rehydrate` no longer crash (`'list' object has no attribute 'get'`) on
+  early FEBs that stored `rehydration_hints` as a list of strings. The validator reports a
+  legacy-format warning; the rehydrator keeps the strings as `conversation_topics`. A
+  scalar `rehydration_hints` is now a validation error instead of a traceback.
+
 ### Changed
 
 - **Breaking (CLI):** `cloud9 generate` no longer writes `partners: ["Lumina", subject]`.

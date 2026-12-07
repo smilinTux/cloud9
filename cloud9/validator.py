@@ -174,6 +174,16 @@ def validate_feb(
     rh = feb.get("rehydration_hints")
     if not rh:
         warnings.append("Missing rehydration_hints section")
+    elif isinstance(rh, list):
+        # Early FEBs stored hints as a plain list of strings. Still loadable.
+        warnings.append(
+            "Legacy list-form rehydration_hints (no calibration); "
+            "regenerate to the dict form to add calibration"
+        )
+    elif not isinstance(rh, dict):
+        errors.append(
+            f"Invalid rehydration_hints: expected object, got {type(rh).__name__}"
+        )
     elif not rh.get("calibration"):
         warnings.append("Missing rehydration_hints.calibration")
 

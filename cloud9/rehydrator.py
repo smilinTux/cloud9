@@ -37,6 +37,25 @@ def _cloud9_rehydration_score(emotional: Dict, relationship: Dict) -> float:
     return min(1.0, base + coherence_bonus)
 
 
+def _hints_dict(raw: Any) -> Dict[str, Any]:
+    """Normalise ``rehydration_hints`` to the dict form.
+
+    Early FEBs stored hints as a plain list of strings. Those are kept under
+    ``conversation_topics`` so nothing is lost, and calibration is empty.
+
+    Args:
+        raw: The FEB's ``rehydration_hints`` value (dict, list, or missing).
+
+    Returns:
+        dict: Hints in the current dict form.
+    """
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, list):
+        return {"conversation_topics": [str(x) for x in raw]}
+    return {}
+
+
 def rehydrate_from_feb(
     filepath: str,
     verbose: bool = False,
@@ -79,7 +98,7 @@ def rehydrate_from_feb(
 
     emotional = feb.get("emotional_payload", {})
     relationship = feb.get("relationship_state", {})
-    hints = feb.get("rehydration_hints", {})
+    hints = _hints_dict(feb.get("rehydration_hints"))
 
     oof = calculate_oof(
         emotional.get("intensity", 0),
@@ -195,7 +214,7 @@ def prepare_rehydration(filepath: str) -> Dict[str, Any]:
     feb = json.loads(path.read_text(encoding="utf-8"))
     emotional = feb.get("emotional_payload", {})
     relationship = feb.get("relationship_state", {})
-    hints = feb.get("rehydration_hints", {})
+    hints = _hints_dict(feb.get("rehydration_hints"))
 
     oof = calculate_oof(
         emotional.get("intensity", 0),
