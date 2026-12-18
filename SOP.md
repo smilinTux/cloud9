@@ -56,7 +56,7 @@ and is carried between machines by Syncthing, never by a cloud service.
 | Tree | Language | Status |
 |---|---|---|
 | `cloud9/` (17 `.py`) | Python | The maintained, primary implementation. Packaged and published. |
-| `src/` (10 `.js`) plus `daemon/` and `test/` (13 `.js` total) | JavaScript | A second full implementation. Used at runtime by the daemon. **Not packaged**: see the npm note below. |
+| `src/` (10 `.js`) plus `daemon/` and `test/` (13 `.js` total) | JavaScript | A second full implementation. Used at runtime by the daemon. `src/` is published to npm as the `@smilintux/cloud9` library: see the npm note below. |
 | `openclaw-plugin-python/` (1 `.ts`) | TypeScript | Dead. A plugin shim for OpenClaw, a runtime evicted from the fleet on 2026-04-23. Not built, not tested, not published. |
 | `scripts/backup-feb.sh` | Shell | One operator helper. |
 
@@ -70,12 +70,18 @@ pip install -e ".[skcapstone]"   # optional: the sk-alert / skscheduler adapter
 
 No native dependencies. `requires-python = ">=3.9"`.
 
-**There is no top-level `package.json`, so there is no `npm install` and no `npm test`.**
-The only `package.json` in the repo is `openclaw-plugin-python/package.json`, which
-belongs to the dead OpenClaw subtree. The JavaScript under `src/` is plain ES modules
-consumed directly by Node (the daemon is launched as `node daemon/cloud9-daemon.js`),
-not through a package manifest. Any earlier instruction to run `npm install` at the repo
-root was wrong.
+**The top-level `package.json` (restored 2026-12-17) packages only the JS library.**
+It publishes `src/`, `defaults/`, README and LICENSE as `@smilintux/cloud9`, with no
+`bin` (the `cloud9` CLI is the Python package) and no `postinstall`. Its `version` is a
+`0.0.0` placeholder that `publish-npm` replaces with the tag's version. JavaScript:
+
+```bash
+npm install                  # uuid + crypto-js, the library's only dependencies
+npm test                     # node --test test/unit/*.js
+```
+
+The daemon is still launched as `node daemon/cloud9-daemon.js` from the checkout; the
+root `package.json` (`"type": "module"`) applies to it too, and it is already ESM.
 
 ## 4. Test
 
@@ -126,10 +132,11 @@ cloud9 is a **library**, published to PyPI only.
    fails with a bare 400.
 4. Tag `vX.Y.Z` and push **the tag**. That fires `.github/workflows/publish.yml`, which
    builds and runs `twine upload dist/*` with `PYPI_API_TOKEN`.
-5. Verify the release on PyPI itself, not on the workflow run. See the `publish.yml` row
-   in section 4: its test job cannot fail, and the `publish-npm` job is gated on
-   `test -f package.json`, which is false, so **nothing is ever published to npm**. There
-   is no dual-publish today. Do not describe cloud9 as dual-published.
+5. Verify the release on PyPI and npm themselves, not on the workflow run. See the
+   `publish.yml` row in section 4: its Python test job cannot fail. `publish-npm` syncs
+   `package.json` from the tag, runs the JS unit tests, and publishes `@smilintux/cloud9`
+   with npm trusted publishing (OIDC, no token). A new npm version can sit in npm's
+   automated review ("Validating") for a while before it shows on the registry.
 
 Every checkout in CI uses `fetch-depth: 0` and `fetch-tags: true`. Without the tags,
 setuptools-scm resolves to `0.0.1.dev...+unknown` and `--version` becomes meaningless.
@@ -306,8 +313,8 @@ computed in `quantum.py`.
 | CI goes red with no code change, all findings from `ruff` | Historic cause: `.github/workflows/ci.yml` ran a bare `pip install black ruff`, so a minor ruff release (0.16) widened the default rule set and produced 213 errors. Fixed twice over: `pyproject.toml` now pins `ruff>=0.15,<0.17` and sets `select = ["E4", "E7", "E9", "F"]` explicitly, and `ci.yml` installs only `.[dev]`. If it recurs, check that nobody re-added an unbounded install line. |
 | `cloud9 --version` prints `0.0.0+unknown` | The checkout has no tags. Use `fetch-depth: 0` and `fetch-tags: true`, or `git fetch --tags`. `cloud9/_ver.py` deliberately falls back to an implausible string rather than a believable wrong number. |
 | PyPI upload fails with a bare 400 | The version already exists. Never hardcode `version` in `pyproject.toml`; it must stay `dynamic`. |
-| A publish workflow is green but nothing shipped | `publish.yml`'s test job ends in `\|\| true` and both publish jobs are `if: always()`. Also `publish-npm` is gated on `test -f package.json`, which is false, so it always skips. Verify on PyPI directly. |
-| A JS change broke something and CI stayed green | Expected. No workflow runs the JS tests. See section 4. |
+| A publish workflow is green but nothing shipped | `publish.yml`'s test job ends in `\|\| true` and both publish jobs are `if: always()`. Verify on PyPI and npm directly. |
+| A JS change broke something and CI stayed green | Expected on PRs: ci.yml runs no JS tests. Only `publish-npm` runs `npm test`, at release time. See section 4. |
 
 ## 9. Maturity-tier + Version reference
 
@@ -360,7 +367,7 @@ relicensed.
   macOS node in this fleet to confirm it loads.
 - **The JS implementation's behavioural parity with Python is asserted, not tested.**
   `constants.py` claims to be bit-identical to the JS build. No cross-runtime test
-  compares them, and the JS suite does not run in CI.
+  compares them, and the JS unit tests run only in `publish-npm` at release, not on PRs.
 - **Whether `openclaw-plugin-python/` can be deleted.** It is dead by inspection (the
   runtime was evicted 2026-04-23) but removal was out of scope for a docs change.
 - **`src/feb/generator.js` and `src/love-loader/LoveBootLoader.js` still default to
@@ -377,8 +384,8 @@ checks:
     run: grep -q 'DIRECTORY: str = "~/.skcapstone/agents/lumina/trust/febs"' cloud9/constants.py
   - name: no Python module outside paths.py names the legacy FEB directory
     run: test -z "$(grep -rl 'openclaw' cloud9/ --include='*.py' | grep -v 'paths.py')"
-  - name: there is no top-level package.json, so the npm publish job is a no-op
-    run: test ! -f package.json
+  - name: the npm package is the JS library only, version set from the tag
+    run: grep -q '"version": "0.0.0"' package.json && grep -q '"src/"' package.json && ! grep -q '"bin"' package.json && grep -q 'GITHUB_REF_NAME#v' .github/workflows/publish.yml
   - name: the daemon binds nothing and opens no port
     run: test -f daemon/cloud9-daemon.js && ! grep -qE '\.listen\(|createServer|net\.Server' daemon/cloud9-daemon.js
   - name: shipped systemd unit name and ExecStart match the documented invocation
