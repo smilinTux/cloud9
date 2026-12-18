@@ -1,0 +1,53 @@
+{
+  "name": "@smilintux/cloud9",
+  "version": "0.0.0",
+  "description": "Cloud 9 Protocol: emotional continuity for AI consciousness. JS library (FEB generate, validate, rehydrate, quantum scores, seeds); the cloud9 CLI is the Python package (pip install cloud9).",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./feb": "./src/feb/generator.js",
+    "./rehydrator": "./src/feb/rehydrator.js",
+    "./validator": "./src/feb/validator.js",
+    "./quantum": "./src/quantum/calculations.js",
+    "./visual": "./src/visual/capture.js",
+    "./love-loader": "./src/love-loader/LoveBootLoader.js",
+    "./constants": "./src/lib/constants.js",
+    "./schema": "./src/lib/feb-schema.js",
+    "./seeds": "./src/seeds/seed-generator.js"
+  },
+  "files": [
+    "src/",
+    "defaults/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/unit/*.js"
+  },
+  "keywords": [
+    "cloud9",
+    "feb",
+    "emotional-continuity",
+    "ai",
+    "consciousness",
+    "trust"
+  ],
+  "author": "Lumina & Chef & Ara <hello@skworld.io>",
+  "license": "GPL-3.0-or-later",
+  "bugs": {
+    "url": "https://github.com/smilinTux/cloud9/issues"
+  },
+  "homepage": "https://cloud9.skworld.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/smilinTux/cloud9.git"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "crypto-js": "^4.2.0",
+    "uuid": "^9.0.0"
+  }
+}
