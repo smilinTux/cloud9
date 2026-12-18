@@ -77,5 +77,12 @@ jobs:
       - name: npm 11.5.1 or newer (trusted publishing)
         if: steps.check.outputs.has_pkg == 'true'
         run: npm install -g npm@^11.5.1
+      - name: Sync package.json version from the tag
+        # package.json carries a 0.0.0 placeholder; npm publishes that literal.
+        if: steps.check.outputs.has_pkg == 'true'
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: JS unit tests
+        if: steps.check.outputs.has_pkg == 'true'
+        run: npm install --no-audit --no-fund && npm test
       - run: npm publish --provenance --access public
         if: steps.check.outputs.has_pkg == 'true'
